@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="pt-pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NIVELO - Downloader de Vídeos</title>
+    <!-- Tailwind CSS para Estilização -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React e ReactDOM via CDN -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <!-- Babel para compilar JSX no navegador -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .blur-bg { filter: blur(120px); }
+        
+        /* Animações customizadas */
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin-custom {
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-[#0f172a] text-slate-200 selection:bg-red-500/30">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Componente de Ícone usando SVG Inline para evitar conflitos com o DOM do React
+        const Icon = ({ name, className = "w-5 h-5" }) => {
+            const icons = {
+                youtube: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17" /><path d="m10 15 5-3-5-3z" /></svg>,
+                link: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></svg>,
+                'loader-2': <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`${className} animate-spin-custom`}><path d="M12 2v4" /><path d="m16.2 7.8 2.9-2.9" /><path d="M18 12h4" /><path d="m16.2 16.2 2.9 2.9" /><path d="M12 18v4" /><path d="m4.9 19.1 2.9-2.9" /><path d="M2 12h4" /><path d="m4.9 4.9 2.9 2.9" /></svg>,
+                'alert-circle': <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></svg>,
+                star: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>,
+                lock: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>,
+                video: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.934a.5.5 0 0 0-.777-.416L16 11" /><rect width="14" height="12" x="2" y="6" rx="2" /></svg>,
+                music: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>,
+                download: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v4" /><polyline points="7 10 12 15 17 10" /><line x1="12" x2="12" y1="15" y2="3" /></svg>,
+                zap: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>,
+                'check-circle-2': <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg>,
+                'log-in': <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /><polyline points="10 17 15 12 10 7" /><line x1="15" x2="12" y1="12" y2="12" /><line x1="3" x2="15" y1="12" y2="12" /></svg>,
+                user: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>,
+                x: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+            };
+            return icons[name] || null;
+        };
+
+        function App() {
+            const GOOGLE_CLIENT_ID = '528038995360-7qslsfki20s6pehrr11s1f3fugnmhktr.apps.googleusercontent.com';
+            const APP_ORIGIN = window.location.origin;
+            const IS_HTTP_CONTEXT = /^https?:/i.test(window.location.protocol);
+            const LOCAL_BACKEND_ORIGIN = 'http://127.0.0.1:3000';
+            const IS_LOCAL_HOST = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+            const SHOULD_FORCE_LOCAL_BACKEND = !IS_HTTP_CONTEXT || (IS_LOCAL_HOST && window.location.port !== '3000');
+            const API_BASE = SHOULD_FORCE_LOCAL_BACKEND ? LOCAL_BACKEND_ORIGIN : '';
+            const [url, setUrl] = useState('');
+            const [status, setStatus] = useState('idle');
+            const [errorMessage, setErrorMessage] = useState('');
+            const [videoData, setVideoData] = useState(null);
+            const [downloadingFormatId, setDownloadingFormatId] = useState(null);
+            const [activeTab, setActiveTab] = useState('video');
+            const [user, setUser] = useState(null);
+            const [showLoginModal, setShowLoginModal] = useState(false);
+            const [googleLoginError, setGoogleLoginError] = useState('');
+            const [loginError, setLoginError] = useState('');
+            const [billingStatusMessage, setBillingStatusMessage] = useState('');
+            const [isStartingCheckout, setIsStartingCheckout] = useState(false);
+            const [view, setView] = useState('home');
+            const [adsConsent, setAdsConsent] = useState(() => {
+                try {
+                    return localStorage.getItem('nivelo_ads_consent') || 'unset';
+                } catch (error) {
+                    return 'unset';
+                }
+            });
+            const [planStatus, setPlanStatus] = useState({
+                plan: 'free',
+                isPro: false,
+                downloadsUsed: 0,
+                downloadsLimit: 10,
+                downloadsRemaining: 10
+            });
+            const [adsConfig, setAdsConfig] = useState({
+                client: 'ca-pub-0000000000000000',
+                slots: {
+                    home: '1111111111',
+                    pricing: '2222222222',
+                    footer: '3333333333'
+                }
+            });
+
+            const resolvedApiBaseRef = useRef(API_BASE);
+
+            const loadAdSenseScript = (clientId) => {
+                if (!clientId || typeof document === 'undefined') return;
+                if (document.getElementById('adsense-script')) return;
+
+                const script = document.createElement('script');
+                script.id = 'adsense-script';
+                script.async = true;
+                script.crossOrigin = 'anonymous';
+                script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(clientId)}`;
+                document.head.appendChild(script);
+            };
+
+            const AdUnit = ({ slot, className = '' }) => {
+                const adRef = useRef(null);
+
+                useEffect(() => {
+                    if (adsConsent === 'denied' || planStatus.isPro) return;
+                    if (!adsConfig.client || !slot) return;
+
+                    try {
+                        if (window.adsbygoogle && adRef.current) {
+                            (window.adsbygoogle = window.adsbygoogle || []).push({});
+                        }
+                    } catch (error) {
+                        // evita quebrar UX se o AdSense ainda nao estiver pronto
+                    }
+                }, [slot, adsConsent, view, planStatus.isPro, adsConfig.client]);
+
+                if (adsConsent === 'denied' || planStatus.isPro || !adsConfig.client || !slot) return null;
+
+                return (
+                    <div className={`w-full rounded-2xl border border-white/10 bg-white/[0.02] p-2 ${className}`}>
+                        <ins
+                            ref={adRef}
+                            className="adsbygoogle block"
+                            style={{ display: 'block' }}
+                            data-ad-client={adsConfig.client}
+                            data-ad-slot={slot}
+                            data-ad-format="auto"
+                            data-full-width-responsive="true"
+                        ></ins>
+                    </div>
+                );
+            };
+
+            const buildApiBases = () => {
+                const bases = [];
+
+                if (resolvedApiBaseRef.current !== undefined && resolvedApiBaseRef.current !== null) {
+                    bases.push(resolvedApiBaseRef.current);
+                }
+
+                if (API_BASE !== resolvedApiBaseRef.current) {
+                    bases.push(API_BASE);
+                }
+
+                if (IS_HTTP_CONTEXT) {
+                    bases.push('');
+                    bases.push(window.location.origin);
+                }
+
+                bases.push('http://127.0.0.1:3000');
+                bases.push('http://localhost:3000');
+
+                const seen = new Set();
+                return bases.filter((base) => {
+                    const normalized = String(base || '');
+                    if (seen.has(normalized)) return false;
+                    seen.add(normalized);
+                    return true;
+                });
+            };
+
+            const apiUrl = (path, baseOverride) => `${baseOverride !== undefined ? baseOverride : resolvedApiBaseRef.current}${path}`;
+
+            const parseJsonSafe = async (response) => {
+                try {
+                    const raw = await response.text();
+                    if (!raw) return {};
+                    try {
+                        return JSON.parse(raw);
+                    } catch (parseError) {
+                        return { error: raw.slice(0, 400) };
+                    }
+                } catch (error) {
+                    return {};
+                }
+            };
+
+            const apiFetch = async (path, options = {}) => {
+                const baseCandidates = buildApiBases();
+                let lastNetworkError = null;
+                const method = (options.method || 'GET').toUpperCase();
+
+                for (const base of baseCandidates) {
+                    try {
+                        const response = await fetch(apiUrl(path, base), options);
+
+                        const shouldTryNextBase = (
+                            (response.status === 404 || response.status === 405)
+                            && base !== 'http://127.0.0.1:3000'
+                            && base !== 'http://localhost:3000'
+                            && method !== 'POST'
+                        );
+
+                        if (shouldTryNextBase) {
+                            continue;
+                        }
+
+                        resolvedApiBaseRef.current = base;
+                        return response;
+                    } catch (error) {
+                        lastNetworkError = error;
+                    }
+                }
+
+                const networkError = new Error('Não foi possível conectar ao servidor. Verifique se a API do backend está publicada e acessível neste domínio.');
+                networkError.cause = lastNetworkError;
+                throw networkError;
+            };
+
+            const syncCurrentUser = async () => {
+                try {
+                    const response = await apiFetch('/api/auth/me', { cache: 'no-store' });
+                    if (!response.ok) {
+                        setUser(null);
+                        return;
+                    }
+
+                    const payload = await parseJsonSafe(response);
+                    setUser(payload.user || null);
+                } catch (error) {
+                    setUser(null);
+                }
+            };
+
+            const syncSubscriptionStatus = async () => {
+                try {
+                    const response = await apiFetch('/api/billing/subscription-status', { cache: 'no-store' });
+                    if (!response.ok) return;
+
+                    const payload = await parseJsonSafe(response);
+                    setUser((previous) => {
+                        if (!previous) return previous;
+                        return { ...previous, isPro: !!payload.isPro };
+                    });
+                    syncPlanStatus();
+                } catch (error) {
+                    // não interrompe fluxo de UX
+                }
+            };
+
+            const syncPlanStatus = async () => {
+                try {
+                    const response = await apiFetch('/api/plan-status', { cache: 'no-store' });
+                    if (!response.ok) return;
+
+                    const payload = await parseJsonSafe(response);
+                    setPlanStatus({
+                        plan: payload.plan || 'free',
+                        isPro: !!payload.isPro,
+                        downloadsUsed: Number.isFinite(payload.downloadsUsed) ? payload.downloadsUsed : 0,
+                        downloadsLimit: Number.isFinite(payload.downloadsLimit) ? payload.downloadsLimit : null,
+                        downloadsRemaining: Number.isFinite(payload.downloadsRemaining) ? payload.downloadsRemaining : null
+                    });
+                } catch (error) {
+                    // não interrompe fluxo de UX
+                }
+            };
+
+            const parseDownloadFilename = (contentDisposition, fallbackName) => {
+                const fallback = fallbackName || 'download.bin';
+                if (!contentDisposition) return fallback;
+
+                const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+                if (utf8Match && utf8Match[1]) {
+                    try {
+                        return decodeURIComponent(utf8Match[1]);
+                    } catch (error) {
+                        return utf8Match[1];
+                    }
+                }
+
+                const plainMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+                if (plainMatch && plainMatch[1]) {
+                    return plainMatch[1];
+                }
+
+                return fallback;
+            };
+
+            const decodeJwtPayload = (token) => {
+                try {
+                    const payloadPart = token.split('.')[1];
+                    const base64 = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
+                    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+                    const decoded = atob(padded);
+                    const json = decodeURIComponent(
+                        decoded
+                            .split('')
+                            .map((char) => `%${(`00${char.charCodeAt(0).toString(16)}`).slice(-2)}`)
+                            .join('')
+                    );
+                    return JSON.parse(json);
+                } catch (error) {
+                    return null;
+                }
+            };
+
+            useEffect(() => {
+                if (!showLoginModal) return;
+                setLoginError('');
+
+                const renderGoogleButton = () => {
+                    const container = document.getElementById('googleSignInContainer');
+                    if (!container) return;
+
+                    container.innerHTML = '';
+
+                    if (!window.google || !window.google.accounts || !window.google.accounts.id) {
+                        setGoogleLoginError('Não foi possível carregar o login do Google agora.');
+                        return;
+                    }
+
+                    if (!IS_HTTP_CONTEXT) {
+                        setGoogleLoginError('Abra o site por http://127.0.0.1:3000 para usar Google Login (file:// não é permitido).');
+                        return;
+                    }
+
+                    if (GOOGLE_CLIENT_ID.startsWith('COLOQUE_SEU_GOOGLE_CLIENT_ID_AQUI')) {
+                        setGoogleLoginError('Configure seu Google Client ID para ativar este botão.');
+                        return;
+                    }
+
+                    try {
+                        setGoogleLoginError('');
+
+                        window.google.accounts.id.initialize({
+                            client_id: GOOGLE_CLIENT_ID,
+                            callback: (response) => {
+                                if (!response || !response.credential) {
+                                    setGoogleLoginError('Falha no retorno do Google. Tente novamente.');
+                                    return;
+                                }
+
+                                const profile = decodeJwtPayload(response.credential);
+                                if (!profile) {
+                                    setGoogleLoginError('Não foi possível ler os dados da conta Google.');
+                                    return;
+                                }
+
+                                setGoogleLoginError('Login Google desativado nesta versão segura. Use e-mail e senha.');
+                            }
+                        });
+
+                        window.google.accounts.id.renderButton(container, {
+                            type: 'standard',
+                            theme: 'outline',
+                            size: 'large',
+                            text: 'signin_with',
+                            shape: 'pill',
+                            width: 320,
+                            logo_alignment: 'left'
+                        });
+                    } catch (error) {
+                        setGoogleLoginError(`Erro ao inicializar Google Login para a origem ${APP_ORIGIN}.`);
+                    }
+                };
+
+                setTimeout(renderGoogleButton, 0);
+            }, [showLoginModal]);
+
+            useEffect(() => {
+                const fetchPublicConfig = async () => {
+                    try {
+                        const response = await apiFetch('/api/public-config', { cache: 'no-store' });
+                        if (!response.ok) return;
+
+                        const payload = await parseJsonSafe(response);
+                        const client = (payload.adsenseClient || '').trim();
+                        const slots = payload.adsenseSlots || {};
+
+                        setAdsConfig({
+                            client: client || 'ca-pub-0000000000000000',
+                            slots: {
+                                home: (slots.home || '').trim() || '1111111111',
+                                pricing: (slots.pricing || '').trim() || '2222222222',
+                                footer: (slots.footer || '').trim() || '3333333333'
+                            }
+                        });
+                    } catch (error) {
+                        // mantem fallback local
+                    }
+                };
+
+                fetchPublicConfig();
+            }, []);
+
+            useEffect(() => {
+                try {
+                    localStorage.setItem('nivelo_ads_consent', adsConsent);
+                } catch (error) {
+                    // sem persistencia de consentimento
+                }
+
+                if (adsConsent !== 'denied' && !planStatus.isPro) {
+                    loadAdSenseScript(adsConfig.client);
+                }
+
+                if (typeof window !== 'undefined') {
+                    window.adsbygoogle = window.adsbygoogle || [];
+                    if (adsConsent === 'denied') {
+                        window.adsbygoogle.requestNonPersonalizedAds = 1;
+                    } else if (adsConsent === 'accepted') {
+                        window.adsbygoogle.requestNonPersonalizedAds = 0;
+                    }
+                }
+            }, [adsConsent, adsConfig.client, planStatus.isPro]);
+
+            useEffect(() => {
+                const params = new URLSearchParams(window.location.search);
+                const checkout = params.get('checkout');
+
+                syncCurrentUser();
+                syncPlanStatus();
+
+                if (checkout === 'success') {
+                    setBillingStatusMessage('Pagamento aprovado! Sua assinatura está sendo processada.');
+                    setView('pricing');
+                } else if (checkout === 'cancel') {
+                    setBillingStatusMessage('Pagamento cancelado. Você pode tentar novamente quando quiser.');
+                    setView('pricing');
+                }
+
+                if (checkout) {
+                    params.delete('checkout');
+                    const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+                    window.history.replaceState({}, '', cleanUrl);
+                }
+            }, []);
+
+            useEffect(() => {
+                if (view === 'pricing' && user) {
+                    syncSubscriptionStatus();
+                }
+            }, [view, user]);
+
+            useEffect(() => {
+                syncPlanStatus();
+            }, [user?.email]);
+
+            const handleDownload = async (e) => {
+                e.preventDefault();
+
+                setErrorMessage('');
+                const normalizedUrl = url.trim();
+
+                if (!normalizedUrl) {
+                    setStatus('idle');
+                    setErrorMessage('Cole uma URL do YouTube para continuar.');
+                    return;
+                }
+
+                setStatus('loading');
+
+                try {
+                    const response = await apiFetch(`/api/info?url=${encodeURIComponent(normalizedUrl)}`, { cache: 'no-store' });
+                    const payload = await parseJsonSafe(response);
+
+                    if (!response.ok) {
+                        throw new Error(payload.error || 'Não foi possível obter os formatos deste vídeo.');
+                    }
+
+                    setVideoData(payload);
+                    if (payload.plan) {
+                        setPlanStatus(payload.plan);
+                    }
+                    setActiveTab('video');
+                    setStatus('success');
+                } catch (error) {
+                    setStatus('idle');
+                    setErrorMessage(error.message || 'Falha ao carregar os formatos de download.');
+                }
+            };
+
+            const handleFormatDownload = async (item, mediaType) => {
+                setErrorMessage('');
+                setDownloadingFormatId(item.formatId);
+
+                try {
+                    const finalExt = mediaType === 'video' ? 'mp4' : (item.extension || 'mp3');
+                    const downloadEndpoint = `/api/download?url=${encodeURIComponent(url.trim())}&formatId=${encodeURIComponent(item.formatId)}&ext=${encodeURIComponent(finalExt)}&mediaType=${encodeURIComponent(mediaType)}&title=${encodeURIComponent(videoData?.title || 'video')}`;
+                    const response = await apiFetch(downloadEndpoint, { cache: 'no-store' });
+
+                    if (!response.ok) {
+                        const payload = await parseJsonSafe(response);
+                        throw new Error(payload.error || 'Não foi possível concluir o download.');
+                    }
+
+                    const blob = await response.blob();
+                    const contentDisposition = response.headers.get('Content-Disposition') || '';
+                    const fallbackName = `${videoData?.title || 'video'}.${finalExt}`;
+                    const fileName = parseDownloadFilename(contentDisposition, fallbackName);
+
+                    const blobUrl = window.URL.createObjectURL(blob);
+                    const anchor = document.createElement('a');
+                    anchor.href = blobUrl;
+                    anchor.download = fileName;
+                    document.body.appendChild(anchor);
+                    anchor.click();
+                    anchor.remove();
+                    window.URL.revokeObjectURL(blobUrl);
+
+                    syncPlanStatus();
+                } catch (error) {
+                    setErrorMessage(error.message || 'Não foi possível iniciar o download.');
+                } finally {
+                    setTimeout(() => setDownloadingFormatId(null), 800);
+                }
+            };
+
+            const handleLogin = async (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.currentTarget);
+                const formEmail = String(formData.get('email') || '').trim().toLowerCase();
+                const formPassword = String(formData.get('password') || '');
+                setLoginError('');
+
+                try {
+                    const response = await apiFetch('/api/auth/login', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            email: formEmail,
+                            password: formPassword
+                        })
+                    });
+
+                    const payload = await parseJsonSafe(response);
+                    if (!response.ok || !payload.user) {
+                        const possibleHtml = String(payload.error || '');
+                        if (possibleHtml.includes('<!DOCTYPE html>') || possibleHtml.includes('<html')) {
+                            throw new Error('A API de login não foi encontrada neste domínio. Publique o backend junto com o frontend e confirme a rota /api/auth/login.');
+                        }
+
+                        throw new Error(payload.error || 'Não foi possível autenticar.');
+                    }
+
+                    setUser(payload.user);
+                    syncPlanStatus();
+                    setShowLoginModal(false);
+                } catch (error) {
+                    setLoginError(error.message || 'Falha no login.');
+                }
+            };
+
+            const upgradeToPro = async () => {
+                if (!user) {
+                    setShowLoginModal(true);
+                    return;
+                }
+
+                setBillingStatusMessage('');
+                setIsStartingCheckout(true);
+
+                try {
+                    const checkoutOrigin = APP_ORIGIN && APP_ORIGIN.startsWith('http')
+                        ? APP_ORIGIN
+                        : 'http://127.0.0.1:3000';
+
+                    const healthResponse = await apiFetch('/api/billing/health', { cache: 'no-store' });
+                    const health = await parseJsonSafe(healthResponse);
+                    if (!healthResponse.ok || !health.stripeSdkInstalled || !health.hasSecretKey || !health.hasPriceOrProduct) {
+                        throw new Error('Stripe não está configurado no servidor (verifique STRIPE_SECRET_KEY e produto/preço).');
+                    }
+
+                    const response = await apiFetch('/api/billing/checkout-session', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            origin: checkoutOrigin,
+                            customerEmail: user.email || ''
+                        })
+                    });
+
+                    const payload = await parseJsonSafe(response);
+                    if (!response.ok || !payload.url) {
+                        throw new Error(payload.error || 'Não foi possível iniciar o checkout Stripe.');
+                    }
+
+                    window.location.href = payload.url;
+                } catch (error) {
+                    setBillingStatusMessage(error.message || 'Falha ao iniciar pagamento.');
+                } finally {
+                    setIsStartingCheckout(false);
+                }
+            };
+
+            const resetSearch = () => {
+                setStatus('idle');
+                setUrl('');
+                setErrorMessage('');
+                setVideoData(null);
+            };
+
+            return (
+                <div className="min-h-screen relative overflow-x-hidden flex flex-col">
+                    {/* Background Decorativo */}
+                    <div className="fixed inset-0 overflow-hidden pointer-events-none">
+                        <div className="absolute -top-[10%] -left-[10%] w-[40%] h-[40%] bg-red-600/10 blur-bg rounded-full"></div>
+                        <div className="absolute -bottom-[10%] -right-[10%] w-[40%] h-[40%] bg-blue-600/10 blur-bg rounded-full"></div>
+                    </div>
+
+                    {/* Navbar */}
+                    <nav className="relative z-20 w-full h-24">
+                        <div className="absolute top-8 left-10 flex items-center gap-2 cursor-pointer" onClick={() => setView('home')}>
+                            <Icon name="youtube" className="w-8 h-8 text-red-500" />
+                            <h1 className="text-2xl font-black bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent tracking-tight">
+                                YT<span className="text-red-500">Fast</span>Down
+                            </h1>
+                        </div>
+                        
+                        <div className="absolute top-8 right-10 flex items-center gap-3">
+                            <button 
+                                onClick={() => setView('pricing')}
+                                className={`text-sm font-bold transition-colors px-2 py-1 ${view === 'pricing' ? 'text-red-500' : 'text-slate-400 hover:text-white'}`}
+                            >
+                                Preços
+                            </button>
+                            
+                            {user ? (
+                                <div className="flex items-center gap-3 bg-white/5 pl-2 pr-4 py-1.5 rounded-2xl border border-white/10">
+                                    <div className="w-8 h-8 bg-red-600 rounded-xl flex items-center justify-center font-bold text-sm">
+                                        {user.name.charAt(0)}
+                                    </div>
+                                    <div className="hidden sm:block">
+                                        <p className="text-[10px] text-slate-500 font-bold uppercase leading-none mb-1">
+                                            {user.isPro ? 'Plano Pro' : 'Grátis'}
+                                        </p>
+                                        <p className="text-sm font-bold leading-none">{user.name}</p>
+                                        <p className="text-[10px] text-slate-400 mt-1 leading-none">
+                                            {planStatus.isPro
+                                                ? 'Downloads: ilimitados'
+                                                : `Downloads: ${planStatus.downloadsUsed}/${planStatus.downloadsLimit || 10}`}
+                                        </p>
+                                    </div>
+                                </div>
+                            ) : (
+                                <button 
+                                    onClick={() => setShowLoginModal(true)}
+                                    className="flex items-center gap-2 bg-white/5 hover:bg-white/10 text-white px-4 py-2 rounded-xl font-bold text-sm border border-white/10 transition-all"
+                                >
+                                    <Icon name="log-in" className="w-4 h-4" /> Entrar
+                                </button>
+                            )}
+                        </div>
+                    </nav>
+
+                    <main className="relative z-10 max-w-4xl mx-auto px-6 py-12 flex flex-col items-center w-full flex-1">
+                        {view === 'home' ? (
+                            <>
+                                <div className="text-center mb-16">
+                                    <h1 className="text-5xl md:text-6xl font-black text-white mb-8 tracking-tight leading-[1.12]">
+                                        Baixe Vídeos em <span className="text-red-500 italic">Segundos</span>
+                                    </h1>
+                                    <p className="text-slate-400 text-lg max-w-xl mx-auto leading-relaxed mb-10">
+                                        A maneira mais simples e rápida de converter YouTube para MP4 ou MP3 sem anúncios irritantes.
+                                    </p>
+                                </div>
+
+                                <AdUnit slot={adsConfig.slots.home} className="max-w-2xl mb-8" />
+
+                                <div className="w-full max-w-2xl bg-slate-900/50 backdrop-blur-xl p-2 rounded-3xl border border-white/10 shadow-2xl">
+                                    <form onSubmit={handleDownload} className="flex flex-col md:flex-row gap-2">
+                                        <div className="relative flex-grow">
+                                            <Icon name="link" className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 w-5 h-5" />
+                                            <input
+                                                type="text"
+                                                placeholder="Cole o link do YouTube aqui..."
+                                                value={url}
+                                                onChange={(e) => setUrl(e.target.value)}
+                                                className="w-full bg-transparent pl-12 pr-4 py-4 rounded-2xl outline-none focus:ring-0 text-white placeholder:text-slate-600"
+                                            />
+                                        </div>
+                                        <button
+                                            type="submit"
+                                            disabled={status === 'loading' || !url}
+                                            className="bg-red-600 hover:bg-red-500 disabled:bg-slate-800 text-white font-bold px-8 py-4 rounded-2xl transition-all flex items-center justify-center gap-2 min-w-[140px]"
+                                        >
+                                            {status === 'loading' ? <Icon name="loader-2" className="w-5 h-5" /> : 'Converter'}
+                                        </button>
+                                    </form>
+                                </div>
+
+                                {errorMessage && (
+                                    <div className="mt-6 flex items-center gap-2 text-red-400 bg-red-400/10 px-4 py-2 rounded-lg border border-red-400/20">
+                                        <Icon name="alert-circle" className="w-4 h-4" />
+                                        <span className="text-sm font-medium">{errorMessage}</span>
+                                    </div>
+                                )}
+
+                                {status === 'success' && videoData && (
+                                    <div className="mt-12 w-full transition-all duration-500 ease-out">
+                                        <div className="bg-slate-900/80 border border-white/10 rounded-[2.5rem] overflow-hidden shadow-2xl backdrop-blur-md">
+                                            <div className="flex flex-col lg:flex-row">
+                                                <div className="lg:w-80 bg-black/20 p-6 border-b lg:border-b-0 lg:border-r border-white/5">
+                                                    <div className="relative rounded-2xl overflow-hidden mb-4 aspect-video shadow-xl">
+                                                        <img src={videoData.thumbnail} alt="Thumbnail" className="w-full h-full object-cover" />
+                                                        <span className="absolute bottom-2 right-2 bg-black/80 px-2 py-1 rounded text-[10px] font-bold text-white">
+                                                            {videoData.duration}
+                                                        </span>
+                                                    </div>
+                                                    <h2 className="text-xl font-bold text-white mb-2 leading-tight">{videoData.title}</h2>
+                                                    <p className="text-slate-500 text-sm flex items-center gap-2 mb-6">
+                                                        <Icon name="youtube" className="w-4 h-4 text-red-500" />
+                                                        {videoData.author}
+                                                    </p>
+                                                    
+                                                    {!user?.isPro && (
+                                                        <div onClick={() => setView('pricing')} className="cursor-pointer bg-amber-500/5 border border-amber-500/10 p-4 rounded-2xl hover:bg-amber-500/10 transition-colors">
+                                                            <p className="text-amber-500 text-[10px] font-black uppercase mb-1 flex items-center gap-1">
+                                                                <Icon name="star" className="w-3 h-3" /> Recomendado
+                                                            </p>
+                                                            <p className="text-slate-400 text-[11px] leading-tight">Vire Pro para baixar em 4K e remover limites.</p>
+                                                        </div>
+                                                    )}
+                                                    <button onClick={resetSearch} className="mt-6 w-full py-2 text-xs text-slate-500 hover:text-white uppercase tracking-widest font-bold">
+                                                        Limpar
+                                                    </button>
+                                                </div>
+
+                                                <div className="flex-grow p-6 md:p-8">
+                                                    <div className="flex gap-2 bg-black/40 p-1 rounded-xl w-fit mb-6">
+                                                        <button onClick={() => setActiveTab('video')} className={`px-6 py-2 rounded-lg text-xs font-black uppercase transition-all ${activeTab === 'video' ? 'bg-white text-slate-900' : 'text-slate-500 hover:text-slate-300'}`}>Vídeo</button>
+                                                        <button onClick={() => setActiveTab('audio')} className={`px-6 py-2 rounded-lg text-xs font-black uppercase transition-all ${activeTab === 'audio' ? 'bg-white text-slate-900' : 'text-slate-500 hover:text-slate-300'}`}>Áudio</button>
+                                                    </div>
+
+                                                    <div className="space-y-2">
+                                                        {(activeTab === 'video' ? videoData.formats.video : videoData.formats.audio).map((item, idx) => {
+                                                            const isLocked = item.isPro && !user?.isPro;
+                                                            return (
+                                                                <div key={idx} className={`flex items-center justify-between p-4 border rounded-2xl transition-all ${isLocked ? 'bg-white/[0.01] border-white/5' : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.07]'}`}>
+                                                                    <div className="flex items-center gap-4">
+                                                                        <div className={`p-2.5 rounded-lg ${isLocked ? 'bg-slate-800 text-slate-600' : (activeTab === 'video' ? 'bg-blue-500/10 text-blue-400' : 'bg-purple-500/10 text-purple-400')}`}>
+                                                                            {isLocked ? <Icon name="lock" /> : (activeTab === 'video' ? <Icon name="video" /> : <Icon name="music" />)}
+                                                                        </div>
+                                                                        <div>
+                                                                            <p className="font-bold text-sm flex items-center gap-2">
+                                                                                {item.quality}
+                                                                                {item.isPro && <span className="text-[9px] bg-amber-500/20 text-amber-500 px-1.5 py-0.5 rounded-md font-black uppercase">Pro</span>}
+                                                                            </p>
+                                                                            <p className="text-[10px] text-slate-500 uppercase tracking-tight">{item.extension} • {item.size}</p>
+                                                                        </div>
+                                                                    </div>
+                                                                    <button 
+                                                                        onClick={() => isLocked ? setView('pricing') : handleFormatDownload(item, activeTab)}
+                                                                        disabled={downloadingFormatId === item.formatId}
+                                                                        className={`p-2.5 rounded-lg transition-all ${isLocked ? 'text-slate-600 hover:text-amber-500' : 'bg-white/10 text-white hover:bg-white hover:text-slate-900'}`}
+                                                                    >
+                                                                        {downloadingFormatId === item.formatId ? <Icon name="loader-2" className="w-5 h-5" /> : <Icon name="download" className="w-5 h-5" />}
+                                                                    </button>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </>
+                        ) : view === 'pricing' ? (
+                            <div className="w-full py-10 transition-all">
+                                <div className="text-center mb-12">
+                                    <h2 className="text-4xl font-black mb-4">Planos Simples</h2>
+                                    <p className="text-slate-400">Escolha a melhor experiência para os seus downloads.</p>
+                                </div>
+                                {billingStatusMessage && (
+                                    <div className="max-w-4xl mx-auto mb-6 px-4 py-3 rounded-xl border border-white/10 bg-white/5 text-sm text-slate-300 text-center">
+                                        {billingStatusMessage}
+                                    </div>
+                                )}
+                                <div className="max-w-4xl mx-auto mb-6 px-4 py-3 rounded-xl border border-white/10 bg-white/5 text-sm text-slate-300 text-center">
+                                    {planStatus.isPro
+                                        ? 'Plano Pro ativo: downloads ilimitados e acesso a 1080p/4K.'
+                                        : `Plano grátis: ${planStatus.downloadsUsed}/${planStatus.downloadsLimit || 10} downloads usados.`}
+                                </div>
+                                <AdUnit slot={adsConfig.slots.pricing} className="max-w-4xl mx-auto mb-6" />
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+                                    <div className="p-8 bg-white/5 border border-white/5 rounded-[2.5rem] flex flex-col">
+                                        <h3 className="text-xl font-bold mb-4">Iniciante</h3>
+                                        <div className="text-3xl font-black mb-6">Grátis</div>
+                                        <ul className="space-y-4 mb-10 flex-grow text-sm text-slate-400">
+                                            <li className="flex items-center gap-3"><Icon name="check-circle-2" className="w-4 h-4 text-green-500" /> Downloads até 720p</li>
+                                            <li className="flex items-center gap-3"><Icon name="check-circle-2" className="w-4 h-4 text-green-500" /> Conversão MP3 básica</li>
+                                            <li className="flex items-center gap-3"><Icon name="check-circle-2" className="w-4 h-4 text-green-500" /> Plano grátis: limite de 10 downloads</li>
+                                            <li className="flex items-center gap-3"><Icon name="check-circle-2" className="w-4 h-4 text-green-500" /> Restantes: {planStatus.isPro ? 'Ilimitados no Pro' : (Number.isFinite(planStatus.downloadsRemaining) ? planStatus.downloadsRemaining : 0)}</li>
+                                        </ul>
+                                        <button onClick={() => setView('home')} className="w-full py-4 rounded-2xl bg-white/5 font-bold hover:bg-white/10 transition-all uppercase text-xs tracking-widest">Usar Grátis</button>
+                                    </div>
+                                    <div className="p-8 bg-red-600 rounded-[2.5rem] flex flex-col relative shadow-2xl shadow-red-600/20 transform hover:-translate-y-1 transition-all">
+                                        <div className="absolute top-6 right-6 bg-white text-red-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">Premium</div>
+                                        <h3 className="text-xl font-bold mb-4">Plano Pro</h3>
+                                        <div className="text-3xl font-black mb-6">R$ 19,90 <span className="text-sm font-normal opacity-70">/mês</span></div>
+                                        <ul className="space-y-4 mb-10 flex-grow text-sm text-white font-medium">
+                                            <li className="flex items-center gap-3"><Icon name="star" className="w-4 h-4" /> Downloads 1080p e 4K</li>
+                                            <li className="flex items-center gap-3"><Icon name="zap" className="w-4 h-4" /> Conversão instantânea</li>
+                                            <li className="flex items-center gap-3"><Icon name="check-circle-2" className="w-4 h-4" /> Plano Pro: downloads ilimitados</li>
+                                            <li className="flex items-center gap-3"><Icon name="check-circle-2" className="w-4 h-4" /> Remove os anuncios</li>
+                                        </ul>
+                                        <button onClick={upgradeToPro} disabled={isStartingCheckout} className="w-full py-4 bg-white text-red-600 rounded-2xl font-black hover:bg-slate-100 disabled:opacity-70 disabled:cursor-not-allowed transition-all uppercase text-xs tracking-widest shadow-xl flex items-center justify-center gap-2">{isStartingCheckout ? <><Icon name="loader-2" className="w-4 h-4" />Redirecionando...</> : 'Assinar Agora'}</button>
+                                    </div>
+                                </div>
+                                <button onClick={() => setView('home')} className="mt-12 block mx-auto text-slate-500 hover:text-white transition-colors text-sm font-bold uppercase tracking-widest">Voltar ao Início</button>
+                            </div>
+                        ) : view === 'terms' ? (
+                            <div className="w-full py-10 transition-all">
+                                <div className="max-w-4xl mx-auto bg-white/5 border border-white/10 rounded-[2.5rem] p-8 md:p-10">
+                                    <h2 className="text-3xl md:text-4xl font-black mb-4">Termos de Uso</h2>
+                                    <p className="text-slate-300 text-sm leading-7 mb-4">
+                                        Ao utilizar a plataforma NIVELO, voce concorda em usar o servico de forma legal e responsavel,
+                                        respeitando direitos autorais e termos das plataformas de origem dos conteudos.
+                                    </p>
+                                    <p className="text-slate-400 text-sm leading-7 mb-6">
+                                        O usuario e o unico responsavel pelos links enviados e pelos downloads realizados. O uso indevido
+                                        pode resultar na suspensao de acesso e em medidas cabiveis conforme a legislacao aplicavel.
+                                    </p>
+                                    <p className="text-slate-500 text-sm leading-7 mb-6">
+                                        O site pode exibir anuncios de parceiros, incluindo Google AdSense, para manutencao da plataforma.
+                                    </p>
+                                    <button onClick={() => setView('home')} className="text-sm font-bold uppercase tracking-widest text-slate-400 hover:text-white transition-colors">Voltar ao Inicio</button>
+                                </div>
+                            </div>
+                        ) : view === 'privacy' ? (
+                            <div className="w-full py-10 transition-all">
+                                <div className="max-w-4xl mx-auto bg-white/5 border border-white/10 rounded-[2.5rem] p-8 md:p-10">
+                                    <h2 className="text-3xl md:text-4xl font-black mb-4">Privacidade</h2>
+                                    <p className="text-slate-300 text-sm leading-7 mb-4">
+                                        Coletamos apenas os dados necessarios para autenticar sua conta, validar plano e manter o limite
+                                        de downloads do plano gratis. Nao vendemos dados pessoais.
+                                    </p>
+                                    <p className="text-slate-400 text-sm leading-7 mb-6">
+                                        Informacoes de assinatura e uso podem ser armazenadas para operacao do servico. Voce pode solicitar
+                                        esclarecimentos sobre tratamento de dados pelo canal de suporte.
+                                    </p>
+                                    <p className="text-slate-500 text-sm leading-7 mb-6">
+                                        Utilizamos cookies e tecnologias similares para personalizacao, analise e exibicao de anuncios via
+                                        Google AdSense. Voce pode alterar o consentimento de anuncios a qualquer momento.
+                                    </p>
+                                    <button onClick={() => setView('home')} className="text-sm font-bold uppercase tracking-widest text-slate-400 hover:text-white transition-colors">Voltar ao Inicio</button>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="w-full py-10 transition-all">
+                                <div className="max-w-4xl mx-auto bg-white/5 border border-white/10 rounded-[2.5rem] p-8 md:p-10">
+                                    <h2 className="text-3xl md:text-4xl font-black mb-4">Suporte</h2>
+                                    <p className="text-slate-300 text-sm leading-7 mb-3">
+                                        Precisa de ajuda com acesso, assinatura ou downloads? Entre em contato com nosso suporte.
+                                    </p>
+                                    <p className="text-slate-200 text-sm leading-7 mb-6">
+                                        E-mail: <a href="mailto:nivelocontatoesuporte@gmail.com" className="text-red-400 hover:text-red-300 underline">nivelocontatoesuporte@gmail.com</a>
+                                    </p>
+                                    <button onClick={() => setView('home')} className="text-sm font-bold uppercase tracking-widest text-slate-400 hover:text-white transition-colors">Voltar ao Inicio</button>
+                                </div>
+                            </div>
+                        )}
+                    </main>
+
+                    {showLoginModal && (
+                        <div className="fixed inset-0 z-[100] flex items-center justify-center px-6">
+                            <div className="absolute inset-0 bg-black/90 backdrop-blur-sm" onClick={() => setShowLoginModal(false)}></div>
+                            <div className="relative w-full max-w-sm bg-[#0f172a] border border-white/10 rounded-3xl p-8 shadow-3xl">
+                                <button onClick={() => setShowLoginModal(false)} className="absolute top-5 right-5 text-slate-500 hover:text-white transition-colors">
+                                    <Icon name="x" className="w-5 h-5" />
+                                </button>
+                                <div className="text-center mb-8">
+                                    <div className="w-12 h-12 bg-red-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                                        <Icon name="user" className="w-6 h-6 text-white" />
+                                    </div>
+                                    <h3 className="text-xl font-bold">Acesse sua Conta</h3>
+                                    <p className="text-slate-500 text-xs mt-1 font-medium">Libere downloads e converta em massa.</p>
+                                </div>
+                                <div className="mb-5">
+                                    <div id="googleSignInContainer" className="w-full flex justify-center"></div>
+                                    {googleLoginError && (
+                                        <p className="mt-3 text-center text-[11px] text-amber-400">{googleLoginError}</p>
+                                    )}
+                                </div>
+                                <div className="relative mb-5">
+                                    <div className="h-px bg-white/10"></div>
+                                    <span className="absolute left-1/2 -translate-x-1/2 -top-2.5 bg-[#0f172a] px-3 text-[10px] text-slate-500 uppercase tracking-wider">ou</span>
+                                </div>
+                                <form onSubmit={handleLogin} className="space-y-4">
+                                    <input name="email" type="email" placeholder="E-mail" className="w-full bg-white/5 border border-white/5 rounded-xl py-3 px-4 focus:border-red-500 outline-none text-sm" required />
+                                    <input name="password" type="password" placeholder="Senha" className="w-full bg-white/5 border border-white/5 rounded-xl py-3 px-4 focus:border-red-500 outline-none text-sm" required />
+                                    {loginError && (
+                                        <p className="text-[11px] text-red-400 leading-relaxed">{loginError}</p>
+                                    )}
+                                    <button type="submit" className="w-full bg-red-600 py-3.5 rounded-xl font-bold hover:bg-red-500 transition-all mt-2 text-sm uppercase tracking-widest">
+                                        Entrar
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    {adsConsent === 'unset' && !planStatus.isPro && (
+                        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[120] w-[92%] max-w-3xl rounded-2xl border border-white/15 bg-slate-950/95 backdrop-blur-md p-4 shadow-2xl">
+                            <p className="text-xs text-slate-300 leading-relaxed">
+                                Usamos cookies para analise e exibicao de anuncios com Google AdSense. Ao continuar, voce escolhe como os anuncios devem ser exibidos.
+                            </p>
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                                <button onClick={() => setAdsConsent('accepted')} className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold uppercase tracking-wider">Aceitar</button>
+                                <button onClick={() => setAdsConsent('denied')} className="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-bold uppercase tracking-wider">Recusar Personalizacao</button>
+                                <button onClick={() => setView('privacy')} className="px-4 py-2 rounded-lg bg-transparent text-slate-400 hover:text-white text-xs font-bold uppercase tracking-wider">Ver Privacidade</button>
+                            </div>
+                        </div>
+                    )}
+
+                    <footer className="relative z-10 mt-12 w-full border-t border-white/10 bg-slate-950/40 backdrop-blur-sm">
+                        <div className="max-w-6xl mx-auto px-6 py-8">
+                            <AdUnit slot={adsConfig.slots.footer} className="mb-7" />
+                            <div className="grid grid-cols-1 md:grid-cols-4 gap-7">
+                                <div className="md:col-span-2">
+                                    <div className="flex items-center gap-4 mb-4">
+                                        <img src="logonivelo.png" alt="NIVELO" className="w-14 h-14 object-contain rounded-lg" />
+                                        <div>
+                                            <p className="text-white font-black text-lg leading-none">NIVELO</p>
+                                            <p className="text-slate-400 text-xs mt-1.5 leading-relaxed">Powered by NIVELO</p>
+                                        </div>
+                                    </div>
+                                    <p className="text-slate-400 text-sm max-w-md leading-6">
+                                        Plataforma rápida para conversão e download de conteúdo em vídeo e áudio com experiência simples, estável e segura.
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <p className="text-white text-xs font-black uppercase tracking-widest mb-4">Produto</p>
+                                    <ul className="space-y-2 text-sm text-slate-400 leading-relaxed">
+                                        <li><button onClick={() => setView('home')} className="hover:text-white transition-colors">Início</button></li>
+                                        <li><button onClick={() => setView('pricing')} className="hover:text-white transition-colors">Planos</button></li>
+                                        <li><button onClick={() => setShowLoginModal(true)} className="hover:text-white transition-colors">Conta</button></li>
+                                    </ul>
+                                </div>
+
+                                <div>
+                                    <p className="text-white text-xs font-black uppercase tracking-widest mb-4">Legal</p>
+                                    <ul className="space-y-2 text-sm text-slate-400 leading-relaxed">
+                                        <li><button onClick={() => setView('terms')} className="hover:text-white transition-colors">Termos de Uso</button></li>
+                                        <li><button onClick={() => setView('privacy')} className="hover:text-white transition-colors">Privacidade</button></li>
+                                        <li><button onClick={() => setView('support')} className="hover:text-white transition-colors">Suporte</button></li>
+                                    </ul>
+                                </div>
+                            </div>
+
+                            <div className="mt-6 pt-5 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3">
+                                <p className="text-[11px] text-slate-500">© 2026 NIVELO. Todos os direitos reservados.</p>
+                                <p className="text-[11px] text-slate-600">Download Seguro • Interface Profissional • Alta Performance</p>
+                            </div>
+                        </div>
+                    </footer>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>

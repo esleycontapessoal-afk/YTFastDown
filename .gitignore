@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.env
+users.json
+subscriptions.json
+download_usage.json

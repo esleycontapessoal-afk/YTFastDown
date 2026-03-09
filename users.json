@@ -1,0 +1,8 @@
+{
+  "admin@nivelo.com": {
+    "name": "Administrador NIVELO",
+    "passwordHash": "scrypt:32768:8:1$GQGbzy450o485W6C$2beef2463a242d6c2f53e81d174058813be5eec86d60bc371a7b7d99aded78788f11e15c46e6770463a4c6ca37df4bcea67b28b9447a7e4735cb40ec9d1d24f3",
+    "createdAt": 1773089686,
+    "updatedAt": 1773089686
+  }
+}
